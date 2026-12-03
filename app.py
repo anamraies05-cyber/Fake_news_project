@@ -1,8 +1,30 @@
+import sqlite3
+from datetime import datetime
+
 import streamlit as st
 import torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
 st.set_page_config(page_title="Fake News Detector", page_icon="📰")
+
+DB = "history.db"
+
+
+def run_query(sql, params=()):
+    con = sqlite3.connect(DB)
+    with con:
+        rows = con.execute(sql, params).fetchall()
+    con.close()
+    return rows
+
+
+run_query("""CREATE TABLE IF NOT EXISTS results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    statement TEXT,
+    verdict TEXT,
+    fake REAL,
+    real REAL,
+    created_at TEXT)""")
 
 
 @st.cache_resource
@@ -31,11 +53,25 @@ if st.button("Check"):
         fake = float(probs[1]) * 100
 
         if fake > real:
-            st.error(f"Looks FAKE ({fake:.1f}% sure)")
+            verdict = "FAKE"
+            st.error(f"Looks FAKE (model score {fake:.1f}%)")
         else:
-            st.success(f"Looks REAL ({real:.1f}% sure)")
+            verdict = "REAL"
+            st.success(f"Looks REAL (model score {real:.1f}%)")
 
         st.progress(int(fake), text=f"Fake: {fake:.1f}%")
         st.progress(int(real), text=f"Real: {real:.1f}%")
+
+        run_query(
+            "INSERT INTO results (statement, verdict, fake, real, created_at) VALUES (?, ?, ?, ?, ?)",
+            (text, verdict, fake, real, datetime.now().strftime("%Y-%m-%d %H:%M")),
+        )
+
+st.subheader("Recent checks")
+rows = run_query("SELECT created_at, statement, verdict FROM results ORDER BY id DESC LIMIT 10")
+if rows:
+    st.table([{"Time": r[0], "Statement": r[1], "Result": r[2]} for r in rows])
+else:
+    st.write("No checks yet.")
 
 st.caption("Note: this model learns the style of fake claims. It does not check facts, so it can be wrong.")
