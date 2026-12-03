@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 import torch
@@ -64,7 +64,7 @@ if st.button("Check"):
 
         run_query(
             "INSERT INTO results (statement, verdict, fake, real, created_at) VALUES (?, ?, ?, ?, ?)",
-            (text, verdict, fake, real, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            (text, verdict, fake, real, datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d %H:%M")),
         )
 
 st.subheader("Recent checks")
