@@ -1,10 +1,11 @@
+import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import requests
 import streamlit as st
 import torch
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
+from transformers import AutoTokenizer, AutoModelForSequenceClassification, pipeline
 
 st.set_page_config(page_title="Fake News Detector", page_icon="📰")
 
@@ -36,61 +37,111 @@ def load_model():
     return tokenizer, model
 
 
-tokenizer, model = load_model()
+@st.cache_resource
+def load_nli():
+    return pipeline("text-classification", model="cross-encoder/nli-MiniLM2-L6-H768")
+
+
+def words(s):
+    return set(re.findall(r"\w+", s.lower()))
+
+
+def bert_check(text):
+    tokenizer, model = load_model()
+    inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=128)
+    with torch.no_grad():
+        probs = torch.softmax(model(**inputs).logits, dim=1)[0]
+    real = float(probs[0]) * 100
+    fake = float(probs[1]) * 100
+
+    if fake > real:
+        verdict = "FAKE"
+        st.error(f"BERT: looks FAKE (model score {fake:.1f}%)")
+    else:
+        verdict = "REAL"
+        st.success(f"BERT: looks REAL (model score {real:.1f}%)")
+
+    now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    run_query(
+        "INSERT INTO results (statement, verdict, fake, real, created_at) VALUES (?, ?, ?, ?, ?)",
+        (text, verdict, fake, real, now.strftime("%Y-%m-%d %H:%M")),
+    )
+
+
+def fact_check(text):
+    r = requests.get(
+        "https://factchecktools.googleapis.com/v1alpha1/claims:search",
+        params={"query": text, "languageCode": "en", "pageSize": 5},
+        headers={"X-goog-api-key": st.secrets["FACTCHECK_KEY"]},
+        timeout=10,
+    )
+    r.raise_for_status()
+    claims = r.json().get("claims", [])
+    if not claims:
+        st.info("No published fact-check found.")
+    else:
+        st.caption("Related fact-checks. Each rating applies to the claim shown, not to your statement.")
+    for c in claims:
+        for rev in c.get("claimReview", []):
+            st.write("**Claim checked:**", c.get("text"))
+            st.write("Rating:", rev.get("textualRating"))
+            st.write(rev.get("publisher", {}).get("name"), rev.get("url"))
+
+
+def wiki_check(text):
+    r = requests.get(
+        "https://en.wikipedia.org/w/api.php",
+        params={"action": "query", "format": "json", "generator": "search",
+                "gsrsearch": text, "gsrlimit": 10, "prop": "extracts",
+                "exintro": 1, "explaintext": 1},
+        headers={"User-Agent": "StudentProject/1.0"},
+        timeout=10,
+    )
+    r.raise_for_status()
+    sents = []
+    for p in r.json().get("query", {}).get("pages", {}).values():
+        if words(p["title"]) <= words(text):
+            sents += re.split(r"(?<=\.)\s+", p.get("extract", ""))
+    sents.sort(key=lambda s: -len(words(text) & words(s)))
+
+    verdict, best, proof = "INCONCLUSIVE", 0.8, ""
+    for s in sents[:5]:
+        res = load_nli()({"text": s, "text_pair": text}, top_k=1)[0]
+        label = res["label"].lower()
+        if label in ("entailment", "contradiction") and res["score"] > best:
+            verdict = "SUPPORTED" if label == "entailment" else "CONTRADICTED"
+            best, proof = res["score"], s
+
+    st.subheader(f"Wikipedia check: {verdict}")
+    if proof:
+        st.write("Evidence:", proof)
+    st.caption("Automated check. It can be wrong, so read the evidence.")
+
 
 st.title("📰 Fake News Detector")
-st.write("Type or paste a news statement. The BERT model will guess if it looks real or fake.")
+st.write("Type a news statement. BERT checks the writing pattern; the other buttons look for evidence.")
 
-text = st.text_area("News statement", height=150)
+text = st.text_area("News statement", height=150).strip()
 
-if st.button("Check"):
-    if not text.strip():
-        st.warning("Please type a statement first.")
-    else:
-        inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=128)
-        with torch.no_grad():
-            probs = torch.softmax(model(**inputs).logits, dim=1)[0]
-        real = float(probs[0]) * 100
-        fake = float(probs[1]) * 100
+col1, col2, col3 = st.columns(3)
+check = col1.button("Check (BERT)")
+facts = col2.button("Find fact-checks")
+wiki = col3.button("Verify with Wikipedia")
 
-        if fake > real:
-            verdict = "FAKE"
-            st.error(f"Looks FAKE (model score {fake:.1f}%)")
-        else:
-            verdict = "REAL"
-            st.success(f"Looks REAL (model score {real:.1f}%)")
-
-        st.progress(int(fake), text=f"Fake: {fake:.1f}%")
-        st.progress(int(real), text=f"Real: {real:.1f}%")
-
-        now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
-        run_query(
-            "INSERT INTO results (statement, verdict, fake, real, created_at) VALUES (?, ?, ?, ?, ?)",
-            (text, verdict, fake, real, now.strftime("%Y-%m-%d %H:%M")),
-        )
-
-if st.button("Find fact-checks"):
-    if not text.strip():
-        st.warning("Please type a statement first.")
-    else:
-        try:
-            r = requests.get(
-                "https://factchecktools.googleapis.com/v1alpha1/claims:search",
-                params={"query": text, "languageCode": "en", "pageSize": 5},
-                headers={"X-goog-api-key": st.secrets["FACTCHECK_KEY"]},
-                timeout=10,
-            )
-            r.raise_for_status()
-            claims = r.json().get("claims", [])
-            if not claims:
-                st.info("Inconclusive: no fact-check found.")
-            for c in claims:
-                for rev in c.get("claimReview", []):
-                    st.write("**Claim checked:**", c.get("text"))
-                    st.write("Rating:", rev.get("textualRating"))
-                    st.write(rev.get("publisher", {}).get("name"), rev.get("url"))
-        except Exception:
-            st.warning("Evidence check is not available right now.")
+if (check or facts or wiki) and not text:
+    st.warning("Please type a statement first.")
+elif check:
+    bert_check(text)
+elif facts:
+    try:
+        fact_check(text)
+    except Exception:
+        st.warning("Fact-check search is not available right now.")
+elif wiki:
+    try:
+        wiki_check(text)
+    except Exception:
+        st.warning("Wikipedia check is not available right now.")
 
 st.subheader("Recent checks")
 rows = run_query("SELECT created_at, statement, verdict FROM results ORDER BY id DESC LIMIT 10")
@@ -98,5 +149,3 @@ if rows:
     st.table([{"Time": r[0], "Statement": r[1], "Result": r[2]} for r in rows])
 else:
     st.write("No checks yet.")
-
-st.caption("Note: this model learns the style of fake claims. It does not check facts, so it can be wrong.")
