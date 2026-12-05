@@ -31,8 +31,8 @@ run_query("""CREATE TABLE IF NOT EXISTS results (
 
 @st.cache_resource
 def load_model():
-    tokenizer = AutoTokenizer.from_pretrained("anamcodes/fake-news-bert")
-    model = AutoModelForSequenceClassification.from_pretrained("anamcodes/fake-news-bert")
+    tokenizer = AutoTokenizer.from_pretrained("sakshipatill1/fake-news-bert-welfake")
+    model = AutoModelForSequenceClassification.from_pretrained("sakshipatill1/fake-news-bert-welfake")
     model.eval()
     return tokenizer, model
 
@@ -48,7 +48,7 @@ def words(s):
 
 def bert_check(text):
     tokenizer, model = load_model()
-    inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=128)
+    inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=256)
     with torch.no_grad():
         probs = torch.softmax(model(**inputs).logits, dim=1)[0]
     real = float(probs[0]) * 100
