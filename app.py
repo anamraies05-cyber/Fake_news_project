@@ -1,6 +1,7 @@
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+import requests
 import streamlit as st
 import torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
@@ -62,10 +63,34 @@ if st.button("Check"):
         st.progress(int(fake), text=f"Fake: {fake:.1f}%")
         st.progress(int(real), text=f"Real: {real:.1f}%")
 
+        now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
         run_query(
             "INSERT INTO results (statement, verdict, fake, real, created_at) VALUES (?, ?, ?, ?, ?)",
-            (text, verdict, fake, real, datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d %H:%M")),
+            (text, verdict, fake, real, now.strftime("%Y-%m-%d %H:%M")),
         )
+
+if st.button("Find fact-checks"):
+    if not text.strip():
+        st.warning("Please type a statement first.")
+    else:
+        try:
+            r = requests.get(
+                "https://factchecktools.googleapis.com/v1alpha1/claims:search",
+                params={"query": text, "languageCode": "en", "pageSize": 5},
+                headers={"X-goog-api-key": st.secrets["FACTCHECK_KEY"]},
+                timeout=10,
+            )
+            r.raise_for_status()
+            claims = r.json().get("claims", [])
+            if not claims:
+                st.info("Inconclusive: no fact-check found.")
+            for c in claims:
+                for rev in c.get("claimReview", []):
+                    st.write("**Claim checked:**", c.get("text"))
+                    st.write("Rating:", rev.get("textualRating"))
+                    st.write(rev.get("publisher", {}).get("name"), rev.get("url"))
+        except Exception:
+            st.warning("Evidence check is not available right now.")
 
 st.subheader("Recent checks")
 rows = run_query("SELECT created_at, statement, verdict FROM results ORDER BY id DESC LIMIT 10")
