@@ -102,14 +102,21 @@ def wiki_check(text):
         timeout=10,
     )
     r.raise_for_status()
+
+    # 1) saari lines jama karo
     sents = []
-    key = words(text)
-    sents = [s for s in sents if len(key & words(s)) >= max(2, len(key) // 2)]
     for p in r.json().get("query", {}).get("pages", {}).values():
         if words(p["title"]) <= words(text):
             sents += re.split(r"(?<=\.)\s+", p.get("extract", ""))
+
+    # 2) statement se milti lines pehle rakho
     sents.sort(key=lambda s: -len(words(text) & words(s)))
 
+    # 3) jo lines statement se related nahi hain unhe hata do
+    key = words(text)
+    sents = [s for s in sents if len(key & words(s)) >= max(2, len(key) // 2)]
+
+    # 4) top 5 lines NLI model ko do
     verdict, best, proof = "INCONCLUSIVE", 0.8, ""
     for s in sents[:5]:
         res = load_nli()({"text": s, "text_pair": text}, top_k=1)[0]
