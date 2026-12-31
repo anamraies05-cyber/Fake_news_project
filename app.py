@@ -42,8 +42,12 @@ def load_nli():
     return pipeline("text-classification", model="cross-encoder/nli-MiniLM2-L6-H768")
 
 
+STOP = {"a", "an", "the", "is", "was", "are", "were", "in", "of", "on", "at",
+        "to", "and", "he", "she", "it", "by", "for", "with", "has", "have", "had", "be", "been"}
+
+
 def words(s):
-    return set(re.findall(r"\w+", s.lower()))
+    return set(re.findall(r"\w+", s.lower())) - STOP
 
 
 def bert_check(text):
@@ -99,6 +103,8 @@ def wiki_check(text):
     )
     r.raise_for_status()
     sents = []
+    key = words(text)
+    sents = [s for s in sents if len(key & words(s)) >= max(2, len(key) // 2)]
     for p in r.json().get("query", {}).get("pages", {}).values():
         if words(p["title"]) <= words(text):
             sents += re.split(r"(?<=\.)\s+", p.get("extract", ""))
