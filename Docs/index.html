@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Makes the page fit phone screens -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Tells the browser this page supports light and dark mode -->
+  <meta name="color-scheme" content="light dark">
+  <title>Fake News and Deepfake Detection</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- 1. HEADER -->
+  <header class="site-header">
+    <h1>Agentic AI-Based Fake News and Deepfake Detection and Verification Platform</h1>
+    <p>Text, image and video verification</p>
+  </header>
+
+  <main class="container">
+
+    <!-- 2. INPUT CARD WITH THREE TABS -->
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <!-- data-tab holds the id of the panel that the button opens -->
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="text-panel">Text</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="image-panel">Image</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="video-panel">Video</button>
+      </div>
+
+      <!-- Text tab -->
+      <div id="text-panel" class="panel" role="tabpanel">
+        <label for="statement">Enter a news statement</label>
+        <textarea id="statement" rows="5" placeholder="Type or paste the statement here..."></textarea>
+        <button type="button" id="check-text" class="btn">Check</button>
+      </div>
+
+      <!-- Image tab (hidden until its tab is clicked) -->
+      <div id="image-panel" class="panel" role="tabpanel" hidden>
+        <label for="image-file">Upload an image (JPG or PNG)</label>
+        <input type="file" id="image-file" accept="image/jpeg,image/png">
+        <img id="image-preview" class="preview" alt="Preview of the selected image" hidden>
+        <button type="button" id="check-image" class="btn">Check</button>
+      </div>
+
+      <!-- Video tab (hidden until its tab is clicked) -->
+      <div id="video-panel" class="panel" role="tabpanel" hidden>
+        <label for="video-file">Upload a video (MP4)</label>
+        <input type="file" id="video-file" accept="video/mp4">
+        <video id="video-preview" class="preview" controls playsinline hidden></video>
+        <button type="button" id="check-video" class="btn">Check</button>
+      </div>
+    </section>
+
+    <!-- 5. LOADING SPINNER AND ERROR MESSAGE -->
+    <div id="loader" class="loader" role="status" hidden>
+      <div class="spinner"></div>
+      <p>Checking, please wait...</p>
+    </div>
+
+    <div id="error-box" class="error-box" role="alert" hidden></div>
+
+    <!-- 3. RESULT AREA (shown after a check) -->
+    <section id="result" class="card" aria-live="polite" hidden>
+      <h2>Result</h2>
+
+      <!-- Big verdict badge: REAL / FAKE / UNCERTAIN -->
+      <div id="verdict-badge" class="badge"></div>
+
+      <!-- Confidence bar: JavaScript sets the width of the fill -->
+      <div class="confidence">
+        <p>Confidence: <strong id="confidence-text">0%</strong></p>
+        <div class="bar">
+          <div id="confidence-fill" class="bar-fill"></div>
+        </div>
+      </div>
+
+      <h3>Why?</h3>
+      <ul id="reasons"></ul>
+
+      <!-- Only for images: uploaded image next to the heatmap -->
+      <div id="heatmap-section" class="image-compare" hidden>
+        <figure>
+          <img id="result-original" alt="Uploaded image">
+          <figcaption>Uploaded image</figcaption>
+        </figure>
+        <figure>
+          <img id="result-heatmap" alt="Heatmap showing suspicious areas">
+          <figcaption>Heatmap</figcaption>
+        </figure>
+      </div>
+
+      <!-- Only for text: three evidence cards -->
+      <div id="evidence-section" hidden>
+        <h3>Evidence</h3>
+        <div class="evidence-grid">
+          <article class="evidence-card">
+            <h4>BERT model</h4>
+            <div id="bert-content"></div>
+          </article>
+          <article class="evidence-card">
+            <h4>Fact-check results</h4>
+            <div id="factcheck-content"></div>
+          </article>
+          <article class="evidence-card">
+            <h4>Wikipedia check</h4>
+            <div id="wiki-content"></div>
+          </article>
+        </div>
+      </div>
+
+      <p class="note">Automated check. It can be wrong, so read the evidence.</p>
+    </section>
+
+    <!-- 4. HISTORY SECTION -->
+    <section class="card">
+      <h2>History</h2>
+      <!-- The wrapper lets the table scroll sideways on small phones -->
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Statement</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <!-- JavaScript adds the rows here -->
+          <tbody id="history-body">
+            <tr>
+              <td colspan="3">No checks yet.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Loaded at the end, so all the elements above already exist -->
+  <script src="script.js"></script>
+</body>
+</html>
